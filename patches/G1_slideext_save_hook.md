@@ -19,8 +19,5 @@
 - 退避した先頭命令: D2CF4 = `sub sp,sp,#0xe0`(ff8303d1)、75A58 = `sub sp,sp,#0x50`(ff4301d1)。どちらも PC 非依存(capstone で確認)。
 - 旧 G1(slidesave)の `0x1001C641C=ffc302d1:59fcf817` は不要。未適用の元バイナリには影響なし(適用済みなら ffc302d1 に戻す)。
 
-## ロールバック
-上の各行の「旧」バイトを同じ番地へ書き戻す(`tools/patch_bytes.py` に `ADDR=新:旧`)。入口 2 か所を元に戻せばケイブは到達不能で無害。slot が 0 のときケイブは元の処理へ素通しする。
-
 ## 実機ログ(os_log "slideext:")
 save swap tmp=… r=… / save SKIPPED / native pause menu opened / exit menu result [1] [2] / continue -> re-show / exit save+quit | quit without save / bmse_open_at

@@ -2084,6 +2084,7 @@ static void info_pick(void *ed, int k) {
 #include "gameplay.inc"
 #include "turbo.inc"
 #include "edmod.inc"
+#include "slideext.inc"
 #include "taiko.inc"
 // More(…)ボタンの強調: Lasso / Order(More の中のツール)が有効な間は、ノーツ配置系ツールと同じ青にする。
 // ボタンの特定は「押した直後にツールメニュー(editor+1400)が開いたノード」を覚える(最初に More を開いたときに分かる)
@@ -4397,6 +4398,7 @@ static void hook_uiinit(void *self, void *layout) {   // sub_100073140: UI初期
         }
         info_fill_labels(self);
     }
+    if (layout) slideext_on_uiinit(self);
 }
 static void hook_s_refresh_inner(void *a1, float dt);
 // Slide のノーツ幅グリッド(more の Grid lines / Grid align)は、エディタ内の 2 バイト(+1732 = 揃える ON/OFF、+1733 = 分割数)。エディタを抜けると初期値に戻るので、
@@ -4416,7 +4418,7 @@ static void slide_grid_keep(void *ed) {
     }
     if (g[0] != sv[0] || g[1] != sv[1]) { sv[0] = g[0]; sv[1] = g[1]; have = YES; os_log(L, "grid: saved align=%d lines=%d", sv[0], sv[1]); }
 }
-static void hook_s_refresh(void *a1, float dt) { hook_s_refresh_inner(a1, dt); if (lay_of(a1)) { slide_place_minw(a1); slide_ghost_fit(a1); kb_tick(a1); ovl_update(a1); spec_update(a1); svg_update(a1); mod_update(a1); un_tick(a1); slide_grid_keep(a1); pl_right_tick(a1); more_sync(a1); { static int f; if ((++f % 10) == 0 && (gOrdNotes.count || gOrdTinted.count)) ord_tint_sync(a1); } } }
+static void hook_s_refresh(void *a1, float dt) { hook_s_refresh_inner(a1, dt); if (gSlideExt && gSxUp) return; if (lay_of(a1)) { slide_place_minw(a1); slide_ghost_fit(a1); kb_tick(a1); ovl_update(a1); spec_update(a1); svg_update(a1); mod_update(a1); un_tick(a1); slide_grid_keep(a1); pl_right_tick(a1); more_sync(a1); { static int f; if ((++f % 10) == 0 && (gOrdNotes.count || gOrdTinted.count)) ord_tint_sync(a1); } } }
 static void hook_s_refresh_inner(void *a1, float dt) {   // sub_1000C5408 = EditorSlide update
     if (gPreview) {
         static int cnt; static double lastPos = -1e9;
@@ -4733,7 +4735,7 @@ __attribute__((constructor)) static void bm_init(void) {
     orig_store = (store_fn)VA(0x100005440ULL); slots[47] = (void *)hook_store;                      // store(cave 0x100005430 + 16): osu! ストア選択時は中継サーバーへ
     orig_storetouch = (storetouch_fn)VA(0x100005458ULL); slots[48] = (void *)hook_storetouch;       // storetouch(cave 0x100005448 + 16): ストア画面の切替ボタン
 #ifdef BM_MPSHARE
-    orig_tcprecv = (tcprecv_fn)VA(0x100005470ULL); slots[60] = (void *)hook_tcprecv;                // tcprecv(cave 0x100005460 + 16): マルチの受信フレームを記録(実験)
+    orig_tcprecv = (tcprecv_fn)VA(0x100005470ULL); slots[62] = (void *)hook_tcprecv;                // tcprecv(cave 0x100005460 + 16): マルチの受信フレームを記録(実験)
     dispatch_async(dispatch_get_main_queue(), ^{ mp_boot(); });
 #endif
     orig_dlgbtn = (dlgbtn_fn)VA(0x100005488ULL); slots[49] = (void *)hook_dlgbtn;                  // dlgbtn(cave 0x100005478 + 16): 曲メニューのボタン処理(Share link)
@@ -4764,6 +4766,8 @@ __attribute__((constructor)) static void bm_init(void) {
         NSInteger mv = [NSUserDefaults.standardUserDefaults objectForKey:@"bm.master_volume"] ? [NSUserDefaults.standardUserDefaults integerForKey:@"bm.master_volume"] : 100;
         gMasterVol = (int)(mv < 0 ? 0 : (mv > 100 ? 100 : mv));
     }
+    orig_d2cf4 = (d2cf4_fn)VA(0x100005590ULL); slots[60] = (void *)hook_d2cf4;   // d2cf4(cave 0x100005580 + 16): 純正の書き出し sub_1001D2CF4。Swift エディタが有効なとき一時コピーを純正の直列化で書く(slideext.inc)
+    orig_edexit = (edexit_fn)VA(0x1000055A8ULL); slots[61] = (void *)hook_edexit;       // edexit(cave 0x100005598 + 16): ポーズメニューの結果 sub_100075A58。「続ける」で Swift を再表示(slideext.inc)
     slots[6] = (void *)hook_s_refresh;
     slots[7] = (void *)hook_s_zoom;
     slots[8] = (void *)hook_s_touch;

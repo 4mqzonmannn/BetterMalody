@@ -1,0 +1,10 @@
+_bmse_open
+_bmse_close
+_bmse_is_open
+_bmse_abi_version
+_bmse_open_at
+_bmse_set_writeback
+_bmse_flush
+_bmse_discard
+_bmse_last_beat
+_bmse_probe_resources

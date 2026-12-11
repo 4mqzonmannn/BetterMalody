@@ -69,6 +69,8 @@ HOOKS = [
     ("edplay",   0x100077EE0, 0x100005538),  # エディタのテストプレイ開始(sub_100077EE0): オプションで、先に MOD 画面を出す(issue #21)
     ("tl2beat",  0x100021A0C, 0x100005550),  # 時刻 → 拍(sub_100021A0C, 第 2 引数 = 分割へ丸める): 丸めを BPM 区間の頭からではなく譜面先頭からの拍のグリッドで行う(issue #27)
     ("tlsnap",   0x1000219B0, 0x100005568),  # 時刻のスナップ(sub_1000219B0): 同上(停止時 / キー配置の位置)
+    ("d2cf4",    0x1001D2CF4, 0x100005580),  # 純正の譜面書き出し(sub_1001D2CF4(chart, std::string*)): Swift エディタが有効で chart == holder+8 のとき、一時 mc を一時 chart へ読み込んで書き出す(slideext.inc)。最後尾の tcprecv(実験用)の前に置く
+    ("edexit",   0x100075A58, 0x100005598),  # ポーズメニューの結果処理(sub_100075A58(ed, 600)): Swift 退出時の「続ける」で Swift を再表示(slideext.inc)
     ("tcprecv",  0x100184C4C, 0x100005460),  # マルチ TCP の受信 1 フレーム(sub_100184C4C → sub_1001868EC): 実験用に生フレームを記録(公開版はスロット未設定=素通し)
 ]
 if os.environ.get("BM_PUBLIC"): HOOKS = [h for h in HOOKS if h[0] != "tcprecv"]   # 実験用フック(最後尾=スロット番号がずれない)は公開版に入れない

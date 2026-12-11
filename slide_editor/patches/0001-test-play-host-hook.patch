@@ -1,0 +1,33 @@
+--- a/Sources/Editor/EditorState.swift
++++ b/Sources/Editor/EditorState.swift
+@@ -886,6 +886,19 @@
+             if played.isEmpty {
+                 showToast("ノーツがないのでテストできません")
+                 return
++            }
++            // ホストがテストプレイを引き受けるとき (組み込み用): 保存してから開始位置を渡して戻る
++            if let hook = EditorHostHooks.onTestPlay {
++                let hookSec: Double
++                if fromBeginning {
++                    hookSec = song != nil ? min(-2.0, played.offset) : -2.0
++                } else {
++                    let raw = timeMap.sec(atBeat: viewport.viewBeat)
++                    hookSec = settings.clampToSongLength ? max(0.0, raw) : raw
++                }
++                saveNow()
++                let beat = fromBeginning ? timeMap.beat(atSec: hookSec) : viewport.viewBeat
++                if hook(self, fromBeginning, hookSec, beat) { return }
+             }
+             var game: GameAudio? = nil
+             if let s = song {
+@@ -1463,3 +1476,10 @@
+         handler = nil
+     }
+ }
++
++/// 組み込み先 (ホストアプリ) が差し込むフック。nil のときは従来どおり上流のテストプレイを使う。
++enum EditorHostHooks {
++    /// テストプレイ開始時に呼ばれる。true を返すと上流のテストプレイは起動しない。
++    /// 引数: (エディタ, 曲の最初からか, 開始秒, 開始拍)
++    nonisolated(unsafe) static var onTestPlay: ((EditorState, Bool, Double, Double) -> Bool)?
++}

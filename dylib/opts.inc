@@ -6,7 +6,7 @@ typedef struct { const char *key, *title; BOOL on; } BmOpt;
 #else
 #define BMO_DEF(v) v
 #endif
-enum { BMO_REMOVE_CUT, BMO_S2W, BMO_SEG_ANY, BMO_SEG_VERT, BMO_SEG_HIT, BMO_GRID_GROUP, BMO_ED_MOD, BMO_TAP_DESEL, BMO_SNAP_ABS, BMO_COUNT };
+enum { BMO_REMOVE_CUT, BMO_S2W, BMO_SEG_ANY, BMO_SEG_VERT, BMO_SEG_HIT, BMO_GRID_GROUP, BMO_ED_MOD, BMO_TAP_DESEL, BMO_SNAP_ABS, BMO_SLIDE_EXT, BMO_COUNT };
 static BmOpt gBmOpts[BMO_COUNT] = {
     { "bm.opt.remove_cut", "Slide Remove tool: cut after touched point", YES },   // 公開版も既定 ON(v1.0.5 から。issue #9 の修正)。保存済みの値があればそちら
     { "bm.opt.s2w", "Slide to Wipe: keep start and seg positions", BMO_DEF(YES) },
@@ -17,6 +17,7 @@ static BmOpt gBmOpts[BMO_COUNT] = {
     { "bm.opt.ed_mod", "Editor test play: show the MOD screen first (issue #21)", BMO_DEF(YES) },
     { "bm.opt.tap_desel", "Tap a selected note again to deselect it (issue #23)", BMO_DEF(YES) },
     { "bm.opt.snap_abs", "Scroll snap follows the beat grid after BPM changes (issue #27)", YES },   // 不具合の修正なので公開版も既定 ON
+    { "bm.opt.slide_ext", "Slide editor: use the Swift editor (MalodySlideEditor.dylib) - test", YES },   // テスト版は既定 ON(公開時に決める)
 };
 static BOOL bm_opt(int i) {
     static BOOL loaded;

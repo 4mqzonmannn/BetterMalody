@@ -2,10 +2,10 @@
 # 実機(iPhone)向けの BetterMalody.ipa を、元 IPA(orig/Malody_Mobile_4.3.7.ipa)から作る。
 #   バイナリのコードパッチ(灰色 / 保存値丸め解除 / 分割メニュー / フック)+ dylib(iOS プラットフォーム化)+ skin 差し替え + アプリ名・バンドル ID の書き換え。
 #   署名は ad-hoc(配布先の Sideloadly / AltStore などが自分の証明書で署名し直す)。
-# 使い方: tools/build_ipa.sh [出力 IPA パス(既定 build/BetterMalody_v1.0.17.ipa)]
+# 使い方: tools/build_ipa.sh [出力 IPA パス(既定 build/BetterMalody_v1.1.0.ipa)]
 set -euo pipefail
 P="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${1:-$P/build/BetterMalody_v1.0.17.ipa}"
+OUT="${1:-$P/build/BetterMalody_v1.1.0.ipa}"
 BUNDLE_ID="${BM_BUNDLE_ID:-me.bettermalody.m}"   # 既定は別アプリ。正規の Malody と同じ ID にする = BM_BUNDLE_ID=me.mugzone.m(曲を引き継いで上書きしたい場合)
 APP_NAME="BetterMalody"
 ST="$P/build/stage"
@@ -55,6 +55,15 @@ for _ in range(ncmds):
 assert hit == 1, hit
 open(p, "wb").write(d)
 PY
+
+# 3b) Swift 製 Slide エディタ(slide_editor/): iOS 版 framework(素材 Skins/Sounds/Plugins 入り)を Frameworks/ へ。.app 直下には素材を置かない。無ければ付けない(純正エディタのまま)
+if [ "${BM_NO_SLIDEEXT:-}" != "1" ]; then
+  "$P/slide_editor/ensure.sh" --ios
+  mkdir -p "$APP/Frameworks"
+  rm -rf "$APP/Frameworks/MalodySlideEditor.framework"
+  cp -R "$P/slide_editor/build/MalodySlideEditor.ios.framework/MalodySlideEditor.framework" "$APP/Frameworks/MalodySlideEditor.framework"
+  rm -f "$APP/MalodySlideEditor.dylib"
+fi
 
 # 4) アプリ名 / バンドル ID
 PL="$APP/Info.plist"

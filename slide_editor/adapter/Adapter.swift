@@ -96,8 +96,11 @@ private func openOnMain(_ mc: URL, _ audio: URL?, _ bg: URL?, _ cb: Callbacks, _
     if let old = gRetained { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()); gRetained = nil }
 
     let fm = FileManager.default
+    // 一時フォルダ名は元譜面のパスから決める(毎回同じ)。上流のレイヤー分け(LayerPersistence)は mcURL のパスをキーに保存するので、
+    // UUID だと開き直すたびにレイヤーが戻らず Application Support/MalodySlideEditor/Layers に残骸が溜まる
+    let key = SHA256.hash(data: Data(mc.standardizedFileURL.path.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     let dir = fm.temporaryDirectory.appendingPathComponent("bmse", isDirectory: true)
-        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        .appendingPathComponent(key, isDirectory: true)
     let tmp = dir.appendingPathComponent(mc.lastPathComponent)
     do {
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)

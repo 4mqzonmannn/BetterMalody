@@ -2,7 +2,7 @@
 # iOS 実機で dlopen できるか(必須シンボルが iOS SDK に全部あるか)を Mac 上で確かめる。
 # 使い方: ios_symcheck.py <iOS 化した Mach-O> [SDK 名(既定 iPhoneOS18.0.sdk)] [キャッシュ dir]
 # 公開 SDK コピー(github.com/xybp888/iOS-SDKs)の .tbd を取得して、strong import を各ライブラリ(+再エクスポート)の export と突き合わせる。
-# 終了コード: 0 = 不足なし(取得できなかった .tbd は警告) / 1 = 不足あり
+# 終了コード: 0 = 不足なし(取得できなかった .tbd は警告) / 1 = 不足あり、または同じ dylib の二重リンク(iOS の dyld が拒否する)
 import sys, os, re, subprocess, urllib.request, json
 SDKN=sys.argv[2] if len(sys.argv)>2 else "iPhoneOS18.0.sdk"
 BASE="https://raw.githubusercontent.com/xybp888/iOS-SDKs/master/%s" % SDKN
@@ -54,6 +54,13 @@ def exports(inst, seen=None):
     for r in re_: out |= exports(r, seen)
     return out
 libs = [l.split(' (')[0].strip() for l in subprocess.run(['otool','-L',bin_],capture_output=True,text=True).stdout.splitlines()[2:]]
+# iOS の dyld は同じ dylib の LC_LOAD_DYLIB が二重だと "duplicate linked dylib" で拒否する(macOS では通る)
+dups = sorted({l for l in libs if libs.count(l) > 1})
+# 先に取れる .tbd を全部読む(UIKitCore など、他の .tbd の中に入っているライブラリを引けるように)
+for l in libs:
+    t = fetch(l)
+    if t:
+        for k,v in parse_docs(t).items(): alldocs.setdefault(k,v)
 short = {}
 for l in libs:
     b=os.path.basename(l); b=b[:-6] if b.endswith('.dylib') else b
@@ -78,7 +85,8 @@ for line in nm.splitlines():
         if c not in ex_cache: ex_cache[c]=exports(c)
         if sym in ex_cache[c]: ok=True
     if not ok: bad.append((frm,sym,''))
-print("ios_symcheck (%s): strong imports %d, missing %d" % (SDKN, cnt, len(bad)))
+print("ios_symcheck (%s): strong imports %d, missing %d, duplicate dylibs %d" % (SDKN, cnt, len(bad), len(dups)))
+for d in dups: print("  DUPLICATE linked dylib", d)
 if missing_tbd: print("  WARNING: could not fetch .tbd (not checked):", ", ".join(sorted(missing_tbd)))
 for b in bad[:60]: print("  MISSING", *b)
-sys.exit(1 if bad else 0)
+sys.exit(1 if bad or dups else 0)

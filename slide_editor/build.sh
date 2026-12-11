@@ -70,8 +70,9 @@ if [ "${1:-}" = "--ios" ]; then
     fw=$(echo $p | sed -E 's|.*/Frameworks/([^/]+)\.framework/.*|\1|')
     install_name_tool -change $p /System/Library/Frameworks/$fw.framework/$fw $O
   done
-  # Catalyst では UIFont 等が AppKit 経由で束縛される (7シンボル)。iOS では UIKit が出すので AppKit の参照を UIKit に張り替える
-  install_name_tool -change /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit /System/Library/Frameworks/UIKit.framework/UIKit $O 2>/dev/null
+  # Catalyst では UIFont 等が AppKit 経由で束縛される (7シンボル)。iOS では UIFoundation が出し、UIKitCore が再エクスポートする(iOS 17.0/18.0 SDK で確認)。
+  # UIKit へ張り替えると UIKit の LC_LOAD_DYLIB が二重になり、iOS の dyld は "duplicate linked dylib" で dlopen を拒否する(v1.1.2 まで実機で開けなかった)
+  install_name_tool -change /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit /System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore $O 2>/dev/null
   otool -L $O | awk '/\/System\/iOSSupport\/usr\/lib\//{print $1}' | while read p; do
     install_name_tool -change $p ${p#/System/iOSSupport} $O 2>/dev/null
   done
@@ -81,8 +82,10 @@ if [ "${1:-}" = "--ios" ]; then
     install_name_tool -change $p /System/Library/Frameworks/$fw.framework/$fw $O
   done
   python3 -I fix_compat.py $O /System/Library/Frameworks/UIKit.framework/UIKit >/dev/null
+  python3 -I fix_compat.py $O /System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore >/dev/null
   vtool -set-build-version 2 17.0 26.0 -replace -output $O $O >/dev/null
   codesign -f -s - $O
   mkfw $O $B/MalodySlideEditor.ios.framework/MalodySlideEditor.framework
   echo "built $O (+ $B/MalodySlideEditor.ios.framework/MalodySlideEditor.framework)"; otool -L $O | grep -E "AppKit|iOSSupport|/Versions/" && { echo "ERROR: macOS-only paths remain"; exit 1; } || echo "no AppKit/iOSSupport/Versions"
+  D=$(otool -L $O | tail -n +2 | awk '{print $1}' | sort | uniq -d); [ -z "$D" ] || { echo "ERROR: duplicate linked dylib (iOS dyld refuses): $D"; exit 1; }
 fi

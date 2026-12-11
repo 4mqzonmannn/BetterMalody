@@ -3,7 +3,7 @@
 # 判定: UPSTREAM_SHA / patches / adapter / stubs / build.sh のどれかが成果物より新しければビルド。
 set -euo pipefail
 cd "$(dirname "$0")"
-# 上流(シーツ氏 sekanndopuro-code/test)は公開リポジトリに含めず、UPSTREAM_SHA の版をここで取得する
+# 上流(sheets sekanndopuro-code/test)は公開リポジトリに含めず、UPSTREAM_SHA の版をここで取得する
 SHA=$(tr -d '[:space:]' < UPSTREAM_SHA)
 if [ ! -d upstream/.git ]; then git clone -q https://github.com/sekanndopuro-code/test.git upstream; fi
 if [ "$(git -C upstream rev-parse HEAD)" != "$SHA" ]; then

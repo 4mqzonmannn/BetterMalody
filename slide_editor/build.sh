@@ -6,7 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.0.sdk
-UP=upstream; B=build; LUA=$B/lua/lua-5.4.9/src; SRC=$B/src
+# 環境変数(update_upstream.sh が使う): BMSE_UP=上流ソースの場所 / BMSE_BUILD=出力先 / BMSE_LUAROOT=Lua の置き場(既存を再利用)
+UP=${BMSE_UP:-upstream}; B=${BMSE_BUILD:-build}; LUAROOT=${BMSE_LUAROOT:-$B/lua}; LUA=$LUAROOT/lua-5.4.9/src; SRC=$B/src
 TGT=arm64-apple-ios17.0-macabi
 IOSF=$SDK/System/iOSSupport/System/Library/Frameworks
 CINC="-isystem $SDK/System/iOSSupport/usr/include"
@@ -14,7 +15,7 @@ mkdir -p $B/obj
 
 # 0. Lua (未取得なら)
 if [ ! -d $LUA ]; then
-  mkdir -p $B/lua; curl -fsSL https://www.lua.org/ftp/lua-5.4.9.tar.gz -o $B/lua.tgz; tar xzf $B/lua.tgz -C $B/lua
+  mkdir -p $LUAROOT; curl -fsSL https://www.lua.org/ftp/lua-5.4.9.tar.gz -o $LUAROOT/lua.tgz; tar xzf $LUAROOT/lua.tgz -C $LUAROOT
 fi
 # 1. パッチ済みの一時コピー
 rm -rf $SRC; mkdir -p $SRC; cp -R $UP/Sources $SRC/Sources
@@ -73,9 +74,14 @@ if [ "${1:-}" = "--ios" ]; then
   otool -L $O | awk '/\/System\/iOSSupport\/usr\/lib\//{print $1}' | while read p; do
     install_name_tool -change $p ${p#/System/iOSSupport} $O 2>/dev/null
   done
+  # macOS 形式 X.framework/Versions/A/X は iOS に無い (iOS18 実機で dlopen 失敗 → 純正エディタに戻っていた)。iOS のフラットなパスへ
+  otool -L $O | awk '/^\t\/System\/Library\/Frameworks\/[^\/]+\.framework\/Versions\//{print $1}' | while read p; do
+    fw=$(echo $p | sed -E 's|.*/Frameworks/([^/]+)\.framework/.*|\1|')
+    install_name_tool -change $p /System/Library/Frameworks/$fw.framework/$fw $O
+  done
   python3 -I fix_compat.py $O /System/Library/Frameworks/UIKit.framework/UIKit >/dev/null
   vtool -set-build-version 2 17.0 26.0 -replace -output $O $O >/dev/null
   codesign -f -s - $O
   mkfw $O $B/MalodySlideEditor.ios.framework/MalodySlideEditor.framework
-  echo "built $O (+ $B/MalodySlideEditor.ios.framework/MalodySlideEditor.framework)"; otool -L $O | grep -E "AppKit|iOSSupport" || echo "no AppKit/iOSSupport"
+  echo "built $O (+ $B/MalodySlideEditor.ios.framework/MalodySlideEditor.framework)"; otool -L $O | grep -E "AppKit|iOSSupport|/Versions/" && { echo "ERROR: macOS-only paths remain"; exit 1; } || echo "no AppKit/iOSSupport/Versions"
 fi

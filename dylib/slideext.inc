@@ -37,12 +37,30 @@ static BOOL gSxResume; static double gSxResumeBeat;   // テストプレイか�
 static void *gSxEd, *gSxHolder;
 static NSString *gSxMc, *gSxAudio, *gSxBg;
 
+typedef const char *(*sx_err_fn)(void);
+static sx_err_fn sx_last_err;                // bmse_last_error(任意。古い framework には無い)
+// 失敗の理由を画面に出す(1 起動 1 回)。実機は os_log を見づらいので、テスターがスクショで報告できるように
+static void sx_fail(NSString *why) {
+    static BOOL shown;
+    os_log(L, "slideext: FAIL %{public}@", why);
+    if (shown) return;
+    shown = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        pl_alert(@"Slide editor could not open", [NSString stringWithFormat:@"%@\n\nThe built-in editor is used instead. You can turn this off in BetterMalody options (Slide editor).", why], nil, @[ @"OK" ], @[ @0 ], ^(NSInteger i, NSString *x) {});
+    });
+}
+static NSString *sx_err_text(const char *what) {
+    const char *e = sx_last_err ? sx_last_err() : NULL;
+    return (e && *e) ? [NSString stringWithFormat:@"%s: %s", what, e] : @(what);
+}
+
 static BOOL sx_load(void) {
     if (gSx.tried) return gSx.ok;
     gSx.tried = YES;
     NSString *p = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/MalodySlideEditor.framework/MalodySlideEditor"];
     gSx.h = dlopen(p.UTF8String, RTLD_NOW | RTLD_LOCAL);
-    if (!gSx.h) { os_log(L, "slideext: dlopen failed: %{public}s", dlerror()); return NO; }
+    if (!gSx.h) { const char *e = dlerror(); os_log(L, "slideext: dlopen failed: %{public}s", e); sx_fail([NSString stringWithFormat:@"dlopen failed: %s", e ?: "?"]); return NO; }
+    sx_last_err = (sx_err_fn)dlsym(gSx.h, "bmse_last_error");
     sx_ver_fn ver = (sx_ver_fn)dlsym(gSx.h, "bmse_abi_version");
     gSx.open_at = (sx_open_at_fn)dlsym(gSx.h, "bmse_open_at");
     gSx.close = (sx_void_fn)dlsym(gSx.h, "bmse_close");
@@ -50,7 +68,7 @@ static BOOL sx_load(void) {
     gSx.flush = (sx_flush_fn)dlsym(gSx.h, "bmse_flush");
     gSx.set_wb = (sx_wb_fn)dlsym(gSx.h, "bmse_set_writeback");
     gSx.last_beat = (sx_beat_fn)dlsym(gSx.h, "bmse_last_beat");
-    if (!ver || ver() < 2 || !gSx.open_at || !gSx.close || !gSx.discard || !gSx.flush || !gSx.set_wb || !gSx.last_beat) { os_log(L, "slideext: ABI mismatch"); return NO; }
+    if (!ver || ver() < 2 || !gSx.open_at || !gSx.close || !gSx.discard || !gSx.flush || !gSx.set_wb || !gSx.last_beat) { os_log(L, "slideext: ABI mismatch"); sx_fail(@"ABI mismatch (framework is too old or too new)"); return NO; }
     gSx.set_wb(0);                                   // 純正経由: Swift は元の mc を書かない
     gSx.ok = YES;
     return YES;
@@ -90,7 +108,7 @@ static void slideext_open_swift(NSString *src, double beat, BOOL discardOld) {
         gSxEd = ed; gSxHolder = holder; gSlideExt = YES; gSxUp = YES;
         int r = gSx.open_at(src.UTF8String, gSxAudio.UTF8String, gSxBg.UTF8String, &cb, beat);
         os_log(L, "slideext: bmse_open_at -> %d (src=%{public}@ beat=%.3f)", r, src, beat);
-        if (r != 0) { gSlideExt = NO; gSxUp = NO; gSxHolder = NULL; }
+        if (r != 0) { gSlideExt = NO; gSxUp = NO; gSxHolder = NULL; sx_fail(sx_err_text([NSString stringWithFormat:@"open failed (code %d)", r].UTF8String)); }
     });
 }
 
@@ -127,7 +145,7 @@ static void hook_edexit(void *ed, int64_t code) {
 static void sx_on_close(void *ctx, int saved) {
     gSxUp = NO;
     if (gSxTesting) { gSxTesting = NO; return; }       // TEST のために閉じた(dismiss が非同期なので、ここで消費する)
-    if (saved < 0) { os_log(L, "slideext: Swift editor failed to load -> native editor"); gSlideExt = NO; gSxHolder = NULL; return; }
+    if (saved < 0) { os_log(L, "slideext: Swift editor failed to load -> native editor"); gSlideExt = NO; gSxHolder = NULL; sx_fail(sx_err_text("load failed")); return; }
     os_log(L, "slideext: Swift closed (quit) saved=%d", saved);
     void *ed = gSxEd;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -158,7 +176,7 @@ static void slideext_on_uiinit(void *ed) {
     void *holder = *(void **)((uint8_t *)ed + 728);
     if (!holder) return;
     NSString *mc = spec_find_chart_path(holder, 0x800);
-    if (!mc) { os_log(L, "slideext: chart path not found"); return; }
+    if (!mc) { os_log(L, "slideext: chart path not found"); sx_fail(@"chart file path not found"); return; }
     BOOL resume = gSxResume; double beat = gSxResumeBeat; gSxResume = NO;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!sx_load()) return;

@@ -18,6 +18,8 @@ nonisolated(unsafe) private var gRetained: URL? = nil
 nonisolated(unsafe) private var gFlushCStr: UnsafeMutablePointer<CChar>? = nil
 /// 直近に閉じた時点の表示位置 (拍)。bmse_last_beat で返す
 nonisolated(unsafe) private var gLastBeat: Double = 0
+/// 直近の失敗理由 (bmse_last_error で返す。ホストが画面に出す)
+nonisolated(unsafe) private var gLastError: String = ""
 
 @MainActor
 private final class Session {
@@ -71,9 +73,10 @@ private func topViewController() -> UIViewController? {
 
 @MainActor
 private func openOnMain(_ mc: URL, _ audio: URL?, _ bg: URL?, _ cb: Callbacks, _ startBeat: Double?) -> Int32 {
-    if Session.current != nil { return 1 }
-    guard let data = try? Data(contentsOf: mc) else { return 3 }
-    guard let top = topViewController() else { return 4 }
+    gLastError = ""
+    if Session.current != nil { gLastError = "already open"; return 1 }
+    guard let data = try? Data(contentsOf: mc) else { gLastError = "cannot read chart: \(mc.path)"; return 3 }
+    guard let top = topViewController() else { gLastError = "no window to present on"; return 4 }
     BMSEShaders.install()
     BMSEDocsRedirect.install()   // 上流のバックアップ等を Documents の外へ(Malody が曲として索引して譜面が複製されたため)
     if let old = gRetained { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()); gRetained = nil }
@@ -85,7 +88,7 @@ private func openOnMain(_ mc: URL, _ audio: URL?, _ bg: URL?, _ cb: Callbacks, _
     do {
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: tmp, options: .atomic)
-    } catch { return 3 }
+    } catch { gLastError = "cannot write temp copy: \(error)"; return 3 }
 
     let s = Session(origMC: mc, tmpDir: dir, tmpMC: tmp, cb: cb)
     Session.current = s
@@ -129,6 +132,7 @@ private func openOnMain(_ mc: URL, _ audio: URL?, _ bg: URL?, _ cb: Callbacks, _
             s.host = hc
             (topViewController() ?? top).present(hc, animated: false)
         } catch {
+            gLastError = "cannot load chart: \(error)"
             s.finish(saved: -1)
         }
     }
@@ -232,6 +236,18 @@ public func bmse_discard() {
 /// ABI v2 追加: 直近に閉じた時点の表示位置 (拍)。一度も閉じていなければ 0
 @_cdecl("bmse_last_beat")
 public func bmse_last_beat() -> Double { gLastBeat }
+
+/// 直近の失敗理由 (空文字 = なし)。返した文字列は次の呼び出しまで有効
+nonisolated(unsafe) private var gErrCStr: UnsafeMutablePointer<CChar>? = nil
+@_cdecl("bmse_last_error")
+public func bmse_last_error() -> UnsafePointer<CChar>? {
+    gErrCStr?.deallocate()
+    let u = Array(gLastError.utf8CString)
+    let m = UnsafeMutablePointer<CChar>.allocate(capacity: u.count)
+    m.initialize(from: u, count: u.count)
+    gErrCStr = m
+    return UnsafePointer(m)
+}
 
 /// 診断: framework のバンドルと素材の解決を確認する ("bundle=<path> skins=<n> hit.wav=<0/1> plugins=<n>")。返した文字列は次の呼び出しまで有効
 nonisolated(unsafe) private var gProbeCStr: UnsafeMutablePointer<CChar>? = nil

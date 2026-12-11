@@ -8,3 +8,4 @@ _bmse_flush
 _bmse_discard
 _bmse_last_beat
 _bmse_probe_resources
+_bmse_last_error

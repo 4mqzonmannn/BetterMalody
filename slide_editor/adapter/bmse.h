@@ -38,6 +38,8 @@ void bmse_discard(void);
 int  bmse_open_at(const char *mcPath, const char *audioPath, const char *bgPath, const bmse_callbacks *cb, double startBeat);
 // ABI v2 追加: 直近に閉じた時点の表示位置 (拍)。純正のポーズメニューで「続ける」を選んだとき、bmse_open_at の startBeat に使う
 double bmse_last_beat(void);
+/* 直近の失敗理由(空 = なし)。次の呼び出しまで有効。古い framework には無いので dlsym で任意に引く */
+const char *bmse_last_error(void);
 // 実装の版 (ABI): 2
 int  bmse_abi_version(void);
 

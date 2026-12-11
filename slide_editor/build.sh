@@ -29,6 +29,7 @@ for f in $LUA/*.c; do n=$(basename $f .c); { [ $n = lua ] || [ $n = luac ]; } &&
 for f in LuaCBridge LuaSandboxLibs; do
   clang -target $TGT -isysroot $SDK $CINC -std=gnu11 -O2 -w -I$LUA -c $SRC/Sources/Plugins/CLua/$f.c -o $B/obj/$f.o; done
 clang -target $TGT -isysroot $SDK $CINC -O2 -w -c $SRC/Sources/Audio/Vorbis/StbVorbisBridge.c -o $B/obj/StbVorbisBridge.o
+clang -target $TGT -isysroot $SDK $CINC -O2 -w -c stubs/VariantOSVersion.c -o $B/obj/VariantOSVersion.o   # iOS に無い libswiftCore の関数を内側で定義
 # 4. Swift: @main (MalodySlideEditorApp) と Rubber Band 本体を除外し、スタブ+アダプタを足す
 SWIFTSRC=$(find $SRC/Sources -name '*.swift' ! -name MalodySlideEditorApp.swift ! -name RubberBandPCMSource.swift)
 rm -f $B/MalodySlideEditor.dylib

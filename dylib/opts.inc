@@ -17,7 +17,7 @@ static BmOpt gBmOpts[BMO_COUNT] = {
     { "bm.opt.ed_mod", "Editor test play: show the MOD screen first (issue #21)", BMO_DEF(YES) },
     { "bm.opt.tap_desel", "Tap a selected note again to deselect it (issue #23)", BMO_DEF(YES) },
     { "bm.opt.snap_abs", "Scroll snap follows the beat grid after BPM changes (issue #27)", YES },   // 不具合の修正なので公開版も既定 ON
-    { "bm.opt.slide_ext", "Slide editor: use the Swift editor (MalodySlideEditor.dylib) - test", YES },   // テスト版は既定 ON(公開時に決める)
+    { "bm.opt.slide_ext", "Slide editor: use the embedded Malody Slide Editor", YES },   // 既定 ON(v1.1.0 で公開)
 };
 static BOOL bm_opt(int i) {
     static BOOL loaded;

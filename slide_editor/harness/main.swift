@@ -33,13 +33,23 @@ final class VC: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             var n = 0, metal = 0
             func walk(_ v: UIView) { n += 1; if v.layer is CAMetalLayer { metal += 1 }; v.subviews.forEach(walk) }
-            let p = self.presentedViewController
+            // Swift 画面は専用ウィンドウ(v1.1.4〜)か、旧来のモーダル表示
+            let wins = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+            let p = wins.first(where: { !$0.isHidden && ($0.rootViewController.map { String(describing: type(of: $0)) } ?? "").contains("UIHostingController") })?.rootViewController ?? self.presentedViewController
             if let pv = p?.view { walk(pv) }
             log("presented=\(p.map { String(describing: type(of: $0)) } ?? "nil") views=\(n) metalLayers=\(metal) size=\(p?.view.bounds.size ?? .zero)")
         }
         if let s = env["BMSE_CLOSE_AFTER"], let t = Double(s) {
             let c = unsafeBitCast(dlsym(h, "bmse_close"), to: (@convention(c) () -> Void).self)
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { log("bmse_close"); c() }
+            if let fl = dlsym(h, "bmse_flush") {   // 閉じた後も一時コピーが残り、bmse_flush がそのパスを返す
+                let f = unsafeBitCast(fl, to: (@convention(c) () -> UnsafePointer<CChar>?).self)
+                DispatchQueue.main.asyncAfter(deadline: .now() + t + 2) {
+                    let p = f().map { String(cString: $0) } ?? ""
+                    log("flush: \(p) exists=\(FileManager.default.fileExists(atPath: p) ? 1 : 0)")
+                    log("done")
+                }
+            }
         }
     }
 }

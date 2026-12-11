@@ -31,6 +31,9 @@ private final class Session {
     let cb: Callbacks
     var state: EditorState?
     var host: UIViewController?
+    /// Swift 画面を載せる専用ウィンドウ(Malody の上の階層)。iOS 実機ではモーダル表示の上に純正エディタが重なり、触れなかった
+    var window: UIWindow?
+    weak var prevKey: UIWindow?
     var finished = false
 
     init(origMC: URL, tmpDir: URL, tmpMC: URL, cb: Callbacks) {
@@ -51,21 +54,32 @@ private final class Session {
         EditorHostHooks.onTestPlay = nil
         let h = host
         host = nil
+        let w = window
+        window = nil
         state = nil
         Session.current = nil
         if let old = gRetained { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()); gRetained = nil }
         if gWriteBack { try? FileManager.default.removeItem(at: tmpDir) } else { gRetained = tmpMC }
         let done: () -> Void = { self.cb.onClose?(self.cb.ctx, saved) }
-        if let h = h, h.presentingViewController != nil {
+        if let w = w {
+            w.isHidden = true
+            w.rootViewController = nil
+            prevKey?.makeKey()
+            done()
+        } else if let h = h, h.presentingViewController != nil {
             h.dismiss(animated: true, completion: done)
         } else { done() }
     }
 }
 
-private func topViewController() -> UIViewController? {
+private func hostWindow() -> UIWindow? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     let windows = scenes.flatMap { $0.windows }
-    guard let w = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { return nil }
+    return windows.first(where: { $0.isKeyWindow }) ?? windows.first
+}
+
+private func topViewController() -> UIViewController? {
+    guard let w = hostWindow() else { return nil }
     var vc = w.rootViewController
     while let p = vc?.presentedViewController { vc = p }
     return vc
@@ -130,7 +144,19 @@ private func openOnMain(_ mc: URL, _ audio: URL?, _ bg: URL?, _ cb: Callbacks, _
             hc.modalPresentationStyle = .fullScreen
             hc.view.backgroundColor = .black
             s.host = hc
-            (topViewController() ?? top).present(hc, animated: false)
+            if let base = hostWindow(), let scene = base.windowScene {
+                // 専用ウィンドウを Malody の上に出す(重なり順はシステムが管理するので、純正側の描画やビュー操作で上を取られない)
+                let w = UIWindow(windowScene: scene)
+                w.frame = base.frame
+                w.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 50)
+                w.backgroundColor = .black
+                w.rootViewController = hc
+                s.prevKey = base
+                s.window = w
+                w.makeKeyAndVisible()
+            } else {
+                (topViewController() ?? top).present(hc, animated: false)
+            }
         } catch {
             gLastError = "cannot load chart: \(error)"
             s.finish(saved: -1)
